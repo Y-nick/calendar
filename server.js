@@ -1,0 +1,153 @@
+// Wall calendar server: serves public/ and GET /events.json.
+// Runs on Node.js 13.14+ using built-in modules only.
+'use strict';
+
+var http = require('http');
+var fs = require('fs');
+var path = require('path');
+
+var PORT = parseInt(process.env.PORT, 10) || 8080;
+var PUBLIC_DIR = path.join(__dirname, 'public');
+var SAMPLE_FILE = path.join(__dirname, 'sample-events.json');
+
+// The sample file is written as if "today" were this date. When serving, every
+// event is shifted so that this date lands on the real today, then wrapped into
+// the 4 displayed weeks (Monday of this week + 28 days). That way the sample
+// always shows an event today and events in every displayed week.
+var SAMPLE_TODAY = '2026-12-13';
+var WINDOW_DAYS = 28;
+
+var MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon'
+};
+
+// ---- date helpers (local time, date-only arithmetic) ----
+
+function pad(n) {
+  return (n < 10 ? '0' : '') + n;
+}
+
+function parseDate(s) {
+  // "YYYY-MM-DD" -> local Date at midnight
+  var p = s.slice(0, 10).split('-');
+  return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+}
+
+function formatDate(d) {
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
+function addDays(d, n) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+}
+
+function daysBetween(a, b) {
+  // whole days from a to b (DST-safe via UTC)
+  var ua = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+  var ub = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.round((ub - ua) / 86400000);
+}
+
+function startOfWeek(d) {
+  // Monday of the week containing d
+  var dow = (d.getDay() + 6) % 7; // Mon=0 .. Sun=6
+  return addDays(d, -dow);
+}
+
+function shiftValue(value, days) {
+  // Shifts "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM:SS" by whole days, keeping time.
+  return formatDate(addDays(parseDate(value), days)) + value.slice(10);
+}
+
+function shiftSampleEvents(events, now) {
+  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  var windowStart = startOfWeek(today);
+  var shift = daysBetween(parseDate(SAMPLE_TODAY), today);
+
+  return events.map(function (ev) {
+    var start = addDays(parseDate(ev.start), shift);
+    var offset = daysBetween(windowStart, start);
+    var wrapped = ((offset % WINDOW_DAYS) + WINDOW_DAYS) % WINDOW_DAYS;
+    var total = shift + (wrapped - offset);
+    return {
+      title: ev.title,
+      start: shiftValue(ev.start, total),
+      end: shiftValue(ev.end, total),
+      allDay: !!ev.allDay
+    };
+  });
+}
+
+// ---- events source ----
+// Single place that produces the events list. A later change can swap the
+// sample data for a real calendar feed here.
+function loadEvents(callback) {
+  fs.readFile(SAMPLE_FILE, 'utf8', function (err, text) {
+    if (err) return callback(err);
+    var events;
+    try {
+      events = JSON.parse(text);
+    } catch (e) {
+      return callback(e);
+    }
+    callback(null, shiftSampleEvents(events, new Date()));
+  });
+}
+
+// ---- HTTP ----
+
+function send(res, status, type, body) {
+  res.writeHead(status, {
+    'Content-Type': type,
+    'Cache-Control': 'no-cache'
+  });
+  res.end(body);
+}
+
+function serveEvents(res) {
+  loadEvents(function (err, events) {
+    if (err) {
+      console.error('Failed to load events:', err.message);
+      return send(res, 500, MIME_TYPES['.json'], JSON.stringify({ error: 'Failed to load events' }));
+    }
+    send(res, 200, MIME_TYPES['.json'], JSON.stringify(events));
+  });
+}
+
+function serveStatic(urlPath, res) {
+  var rel;
+  try {
+    rel = decodeURIComponent(urlPath);
+  } catch (e) {
+    return send(res, 400, 'text/plain', 'Bad request');
+  }
+  if (rel === '/') rel = '/index.html';
+  var filePath = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (filePath.indexOf(PUBLIC_DIR + path.sep) !== 0) {
+    return send(res, 403, 'text/plain', 'Forbidden');
+  }
+  fs.readFile(filePath, function (err, data) {
+    if (err) return send(res, 404, 'text/plain', 'Not found');
+    var type = MIME_TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
+    send(res, 200, type, data);
+  });
+}
+
+var server = http.createServer(function (req, res) {
+  var urlPath = req.url.split('?')[0];
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return send(res, 405, 'text/plain', 'Method not allowed');
+  }
+  if (urlPath === '/events.json') return serveEvents(res);
+  serveStatic(urlPath, res);
+});
+
+server.listen(PORT, function () {
+  console.log('Wall calendar running at http://localhost:' + PORT);
+});

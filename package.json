@@ -1,0 +1,13 @@
+{
+  "name": "wall-calendar",
+  "version": "0.1.0",
+  "description": "Always-on wall calendar: rotating week view in the browser",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=13.14"
+  }
+}

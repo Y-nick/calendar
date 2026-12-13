@@ -205,6 +205,24 @@ html, body {
   color: #fff;
 }
 
+/* Several calendars: app.js adds .by-calendar and sets --cal (the calendar's
+   colour) and readable --cal-text / --cal-time / --cal-line for all-day
+   events. With a single calendar none of this applies. */
+.event.by-calendar {
+  border-left-color: var(--cal);
+}
+
+.event.all-day.by-calendar {
+  background: var(--cal);
+  border-left-color: var(--cal-line);
+  color: var(--cal-text);
+}
+
+.event.all-day.by-calendar .event-time,
+.event.all-day.by-calendar .upcoming-date {
+  color: var(--cal-time);
+}
+
 .event.all-day.continues-before {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
@@ -381,6 +399,12 @@ html, body {
 
 .event.all-day .upcoming-date {
   color: var(--all-day-time);
+}
+
+/* The accent-coloured "Now" badge could match the calendar colour. */
+.event.all-day.by-calendar .upcoming-rel.now {
+  background: var(--cal-text);
+  color: var(--cal);
 }
 
 .upcoming-view .more-events {

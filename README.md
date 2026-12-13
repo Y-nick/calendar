@@ -39,6 +39,7 @@ JSON the server logs it and uses the example.
 | `fontScale`      | `1.0`                                    | Text size multiplier, e.g. `1.2` for 20 % larger. |
 | `theme`          | `"dark"`                                 | `"dark"` or `"light"`. |
 | `accentColor`    | `"#4f9cf9"`                              | Colour of the today highlight (any CSS colour). |
+| `calendarColors` | `["#4f9cf9", "#f59e0b", "#3fb950", "#e5534b", "#a371f7", "#39c5cf"]` | With several calendars: colour of calendar 1, 2, ... (the order of the addresses in `.env`). Timed events get it as their left bar, all-day events as their background (text turns dark or white to stay readable). After the last colour the list starts again. An invalid colour falls back to the default for that position. Not used with a single calendar. |
 | `quietHours`     | `{ "start": "23:00", "end": "06:00" }`   | Screen is dimmed (not turned off) between these times. Can cross midnight; equal times disable it. |
 
 ## Keyboard
@@ -56,11 +57,13 @@ JSON the server logs it and uses the example.
 `GET /events.json` returns a list of events:
 
 ```json
-[{ "title": "Dentist", "start": "2026-12-15T09:30:00", "end": "2026-12-15T10:30:00", "allDay": false },
- { "title": "Mom visiting", "start": "2026-12-20", "end": "2026-12-23", "allDay": true }]
+[{ "title": "Dentist", "start": "2026-12-15T09:30:00", "end": "2026-12-15T10:30:00", "allDay": false, "calendar": 1 },
+ { "title": "Mom visiting", "start": "2026-12-20", "end": "2026-12-23", "allDay": true, "calendar": 2 }]
 ```
 
-All-day `end` is exclusive (as in iCal). The page re-fetches it every 5 minutes.
+All-day `end` is exclusive (as in iCal). `calendar` is the number of the
+calendar the event comes from (1 = first address in `.env`; missing means 1).
+The page re-fetches it every 5 minutes.
 
 Times are in the laptop's local time zone, without offset.
 
@@ -80,22 +83,46 @@ The events come from the secret iCal address of the Google "Wall" calendar:
 
 4. Restart the server (`npm start`).
 
-Keep the address private: anyone with it can read the calendar. If it leaks,
-use *Reset* next to it in Google Calendar and update `.env`.
+### Several calendars
 
-The server downloads the feed at startup and every 10 minutes and keeps it in
-memory. Recurring events are expanded (including moved and deleted
-occurrences) from Monday of this week through the next 12 months. If a
-download fails (e.g. no network), it logs `Calendar fetch failed: <reason>`
-(never the address) and keeps serving the last events it got. Google can take
-a few hours to update the iCal feed after a change.
+To merge several calendars (e.g. the Google "Wall" calendar and a shared
+iCloud calendar) into one display, put all their addresses on the one
+`ICAL_URL` line, separated by commas (spaces around the commas are fine):
+
+```
+ICAL_URL=https://calendar.google.com/calendar/ical/.../basic.ics, webcal://p01-caldav.icloud.com/published/2/...
+```
+
+- Calendar 1 is the first address, calendar 2 the second, and so on. Each gets
+  its own colour from `calendarColors` in `config.json` (see
+  [Settings](#settings)); the defaults are blue, orange, green, red, purple,
+  teal. With only one address the display looks exactly as before.
+- iCloud: in the Calendar app, share the calendar as a *Public Calendar* and
+  copy its link. Links starting with `webcal://` work as they are (they are
+  read as `https://`).
+- Each calendar is downloaded on its own and keeps its own last good events,
+  so if one fails the others still show.
+
+Keep the addresses private: anyone with one can read that calendar. If one
+leaks, use *Reset* next to it in Google Calendar (iCloud: stop and restart
+sharing) and update `.env`.
+
+The server downloads every calendar at startup and every 10 minutes and keeps
+them in memory (logging `Calendar 1 updated: 14 events` and so on). Recurring
+events are expanded (including moved and deleted occurrences) from Monday of
+this week through the next 12 months. If a download fails (e.g. no network),
+it logs `Calendar 2 fetch failed: <reason>` (never the address) and keeps
+serving the last events it got from that calendar. Until at least one calendar
+has loaded, `/events.json` returns an error and the page shows a status note.
+Google can take a few hours to update the iCal feed after a change.
 
 `ICAL_URL` can also be set as an environment variable, which takes precedence
 over `.env`.
 
 Without `ICAL_URL` the server uses `sample-events.json`. Its dates are written
 as if today were 2026-12-13; the server shifts them so they always fall in the
-four weeks on screen (starting with Monday of the current week).
+four weeks on screen (starting with Monday of the current week). A few sample
+events are marked `"calendar": 2`, so the two-colour look shows.
 
 ## Test
 
@@ -103,7 +130,9 @@ four weeks on screen (starting with Monday of the current week).
 npm test
 ```
 
-Parses `test/fixture.ics` (a Google-style feed) and checks the expected events.
+Parses `test/fixture.ics` (a Google-style feed) and `test/fixture2.ics` (a
+small second calendar) and checks the expected events, and checks how
+`ICAL_URL` is split into addresses (commas, spaces, `webcal://`).
 
 ## Windows setup
 
@@ -281,8 +310,9 @@ to restore pages.
 - **Blank page or "can't reach this page"**: the server is not running. Check
   the minimised *Wall calendar server* window for an error, then run
   `start-calendar.bat` again.
-- **Old or sample events**: check `.env`, and look for
-  `Calendar fetch failed` in the server window.
+- **Old or sample events, or one calendar missing**: check `.env`, and look
+  for `Calendar N fetch failed` in the server window (N is the calendar's
+  position in `ICAL_URL`).
 - **Screen goes black**: check the power and screensaver settings above.
 - **Exit the kiosk browser**: Alt+F4. Close the server window to stop the
   server.

@@ -1,5 +1,6 @@
-// Parses test/fixture.ics with the same code the server uses and checks the
-// result. Run with `npm test` (try different zones, e.g. TZ=Europe/London).
+// Parses test/fixture.ics and test/fixture2.ics with the same code the server
+// uses and checks the result, and checks how ICAL_URL is split into addresses.
+// Run with `npm test` (try different zones, e.g. TZ=Europe/London).
 // Timed events are compared as absolute instants, so the check passes in any
 // time zone; the printed output shows the local times the page would get.
 'use strict';
@@ -71,3 +72,29 @@ for (var i = 1; i < events.length; i++) {
 }
 
 console.log('OK: fixture parsed as expected');
+
+// ICAL_URL with several addresses: commas, spaces, webcal://.
+var parse = icalFeed.parseAddresses;
+var g = 'https://calendar.google.com/calendar/ical/x%40group.calendar.google.com/private-y/basic.ics';
+assert.deepStrictEqual(parse(g), [g]);
+assert.deepStrictEqual(parse(''), []);
+assert.deepStrictEqual(parse(undefined), []);
+assert.deepStrictEqual(parse(' , ,'), []);
+assert.deepStrictEqual(parse('http://a/1.ics,http://b/2.ics'), ['http://a/1.ics', 'http://b/2.ics']);
+assert.deepStrictEqual(parse('  ' + g + ' ,  webcal://p01-caldav.icloud.com/published/2/abc ,, '),
+  [g, 'https://p01-caldav.icloud.com/published/2/abc']);
+assert.deepStrictEqual(parse('WebCal://example.com/a.ics'), ['https://example.com/a.ics']);
+// Only a leading webcal:// is changed.
+assert.deepStrictEqual(parse('https://example.com/webcal://x'), ['https://example.com/webcal://x']);
+console.log('OK: ICAL_URL addresses parsed as expected');
+
+// Second (iCloud-style) calendar, used for the two-calendar end-to-end check.
+var second = icalFeed.parseIcal(fs.readFileSync(path.join(__dirname, 'fixture2.ics'), 'utf8'), win);
+assert.deepStrictEqual(second.map(function (ev) {
+  return ev.allDay ? [ev.title, ev.start, ev.end] : [ev.title, instant(ev.start), instant(ev.end)];
+}), [
+  ['Swimming lesson', '2026-12-14T16:00:00Z', '2026-12-14T17:00:00Z'],
+  ['Scout camp', '2026-12-17', '2026-12-19'],
+  ['Vet appointment', '2027-01-08T10:00:00Z', '2027-01-08T10:30:00Z']
+]);
+console.log('OK: fixture2 parsed as expected');

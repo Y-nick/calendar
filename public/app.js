@@ -1,5 +1,5 @@
 // Wall calendar front end: rotating week views, a Today view and an Upcoming view.
-// Plain JS for Chrome/Edge 109. No frameworks, no build step.
+// Plain JS for Chrome/Edge 109 and Firefox 115. No frameworks, no build step.
 (function () {
   'use strict';
 
@@ -21,11 +21,14 @@
     fontScale: 1.0,
     theme: 'dark',
     accentColor: '#4f9cf9',
+    // Colour of calendar 1, 2, ... (order of the addresses in .env).
+    calendarColors: ['#4f9cf9', '#f59e0b', '#3fb950', '#e5534b', '#a371f7', '#39c5cf'],
     quietHours: { start: '23:00', end: '06:00' }
   };
 
   var config = mergeConfig({});
   var events = [];
+  var multiCalendar = false; // events come from 2+ calendars: colour by calendar
   var views = [];
   var viewIndex = 0;
   var rotateTimer = null;
@@ -37,6 +40,20 @@
     var n = Number(value);
     if (value === null || value === '' || isNaN(n)) return fallback;
     return Math.min(max, Math.max(min, n));
+  }
+
+  function validColor(c) {
+    return typeof c === 'string' && !!window.CSS && CSS.supports('color', c);
+  }
+
+  // Each entry is checked on its own; an invalid one falls back to the
+  // default colour for that position.
+  function mergeColors(list) {
+    var defaults = DEFAULTS.calendarColors;
+    if (!Array.isArray(list) || !list.length) return defaults.slice();
+    return list.map(function (c, i) {
+      return validColor(c) ? c : defaults[i % defaults.length];
+    });
   }
 
   function mergeConfig(raw) {
@@ -52,6 +69,7 @@
       fontScale: num(raw.fontScale, DEFAULTS.fontScale, 0.5, 3),
       theme: raw.theme === 'light' ? 'light' : 'dark',
       accentColor: window.CSS && CSS.supports('color', accent) ? accent : DEFAULTS.accentColor,
+      calendarColors: mergeColors(raw.calendarColors),
       quietHours: {
         start: quiet.start != null ? String(quiet.start) : DEFAULTS.quietHours.start,
         end: quiet.end != null ? String(quiet.end) : DEFAULTS.quietHours.end
@@ -79,6 +97,7 @@
     root.style.setProperty('--font-scale', String(config.fontScale));
     root.style.setProperty('--accent', config.accentColor);
     document.body.classList.toggle('theme-light', config.theme === 'light');
+    colorCache = {};
 
     var current = views[viewIndex];
     views = buildViews();
@@ -199,7 +218,8 @@
         title: ev.title,
         allDay: !!ev.allDay,
         start: parseLocal(ev.start),
-        end: parseLocal(ev.end || ev.start)
+        end: parseLocal(ev.end || ev.start),
+        calendar: Math.max(1, Math.round(Number(ev.calendar)) || 1)
       };
     }).filter(function (ev) {
       return !isNaN(ev.start.getTime());
@@ -245,6 +265,7 @@
       })
       .then(function (list) {
         events = normalize(list);
+        multiCalendar = events.some(function (ev) { return ev.calendar !== events[0].calendar; });
         setStatus('');
       })
       .catch(function (err) {
@@ -259,6 +280,69 @@
     el.hidden = !text;
   }
 
+  // ---- calendar colours ----
+  // With 2+ calendars, each event gets class "by-calendar" and inline CSS
+  // variables: --cal (the calendar's colour: timed events' left bar, all-day
+  // background), plus text, time and bar colours for all-day events, chosen
+  // from the colour's brightness so the text stays readable.
+
+  var colorCanvas = document.createElement('canvas').getContext('2d');
+  var colorCache = {};
+
+  // Any CSS colour -> [r, g, b] (0-255), via the canvas colour parser.
+  function rgbOf(color) {
+    colorCanvas.fillStyle = '#000';
+    colorCanvas.fillStyle = color;
+    var v = colorCanvas.fillStyle; // "#rrggbb" or "rgba(r, g, b, a)"
+    var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(v);
+    if (m) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    m = /(\d+)\D+(\d+)\D+(\d+)/.exec(v);
+    return m ? [+m[1], +m[2], +m[3]] : [0, 0, 0];
+  }
+
+  // WCAG relative luminance (0 = black, 1 = white).
+  function luminance(rgb) {
+    var c = rgb.map(function (v) {
+      v /= 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+
+  function mix(rgb, other, amount) {
+    return 'rgb(' + rgb.map(function (v, i) {
+      return Math.round(v + (other[i] - v) * amount);
+    }).join(', ') + ')';
+  }
+
+  function calendarStyle(number) {
+    var list = config.calendarColors;
+    var color = list[(number - 1) % list.length];
+    if (colorCache[color]) return colorCache[color];
+    var rgb = rgbOf(color);
+    var lum = luminance(rgb);
+    // White text if it contrasts better than near-black text (#111).
+    var light = (1.05 / (lum + 0.05)) >= ((lum + 0.05) / 0.0556);
+    var style = {
+      color: color,
+      text: light ? '#ffffff' : '#111111',
+      time: light ? 'rgba(255, 255, 255, 0.85)' : 'rgba(17, 17, 17, 0.75)',
+      line: light ? mix(rgb, [255, 255, 255], 0.45) : mix(rgb, [0, 0, 0], 0.3)
+    };
+    colorCache[color] = style;
+    return style;
+  }
+
+  function applyCalendarColor(box, ev) {
+    if (!multiCalendar) return;
+    var style = calendarStyle(ev.calendar);
+    box.classList.add('by-calendar');
+    box.style.setProperty('--cal', style.color);
+    box.style.setProperty('--cal-text', style.text);
+    box.style.setProperty('--cal-time', style.time);
+    box.style.setProperty('--cal-line', style.line);
+  }
+
   // ---- rendering ----
 
   function el(tag, className, text) {
@@ -271,6 +355,7 @@
   function renderEvent(ev, day) {
     var next = addDays(day, 1);
     var box = el('div', 'event' + (ev.allDay ? ' all-day' : ''));
+    applyCalendarColor(box, ev);
     var timeText = '';
 
     if (ev.allDay) {
@@ -421,6 +506,7 @@
     if (!dayEvents.length) list.appendChild(el('div', 'today-empty', 'Nothing scheduled'));
     dayEvents.forEach(function (ev) {
       var item = el('div', 'event today-event' + (ev.allDay ? ' all-day' : ''));
+      applyCalendarColor(item, ev);
       if (!ev.allDay && ev.end <= now && ev.end > ev.start) item.classList.add('over');
       item.appendChild(el('div', 'event-time', todayTimeText(ev, today)));
       item.appendChild(el('div', 'event-title', ev.title));
@@ -479,6 +565,7 @@
       var ongoing = ev.start <= now;
       var multiDay = ev.allDay && ev.end - ev.start > 86400000 * 1.5;
       var item = el('div', 'event upcoming-event' + (ev.allDay ? ' all-day' : ''));
+      applyCalendarColor(item, ev);
 
       var when = el('div', 'upcoming-when');
       // Ongoing multi-day or timed events are "Now"; a one-day all-day event

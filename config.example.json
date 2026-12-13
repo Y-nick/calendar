@@ -7,5 +7,6 @@
   "fontScale": 1.0,
   "theme": "dark",
   "accentColor": "#4f9cf9",
+  "calendarColors": ["#4f9cf9", "#f59e0b", "#3fb950", "#e5534b", "#a371f7", "#39c5cf"],
   "quietHours": { "start": "23:00", "end": "06:00" }
 }

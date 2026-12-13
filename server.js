@@ -92,7 +92,8 @@ function shiftSampleEvents(events, now) {
       title: ev.title,
       start: shiftValue(ev.start, total),
       end: shiftValue(ev.end, total),
-      allDay: !!ev.allDay
+      allDay: !!ev.allDay,
+      calendar: ev.calendar || 1
     };
   });
 }
@@ -125,15 +126,20 @@ function readEnvFile(file) {
 }
 
 var ICAL_URL = process.env.ICAL_URL || readEnvFile(ENV_FILE).ICAL_URL || '';
+var ADDRESSES = icalFeed.parseAddresses(ICAL_URL);
 
 // ---- events source ----
-// With ICAL_URL: the calendar feed, downloaded at startup and every 10
-// minutes and cached in memory; a failed download keeps the last good data.
+// With ICAL_URL: one or more calendar feeds (comma-separated), each downloaded
+// at startup and every 10 minutes and cached in memory. Every calendar keeps
+// its own last good data, so one failing download doesn't hide the others.
 // Without it: sample-events.json, so development works offline.
-var feedEvents = null;
+// Calendar N (1 = first address) has its events in feedEvents[N - 1], or null
+// until its first successful download.
+var feedEvents = ADDRESSES.map(function () { return null; });
 
-function refreshFeed() {
-  icalFeed.fetchText(ICAL_URL, function (err, text) {
+function refreshCalendar(index) {
+  var number = index + 1;
+  icalFeed.fetchText(ADDRESSES[index], function (err, text) {
     var events;
     if (!err) {
       try {
@@ -143,18 +149,44 @@ function refreshFeed() {
       }
     }
     if (err) {
-      console.error('Calendar fetch failed: ' + err.message);
+      console.error('Calendar ' + number + ' fetch failed: ' + err.message);
       return;
     }
-    feedEvents = events;
-    console.log('Calendar updated: ' + events.length + ' events');
+    events.forEach(function (ev) { ev.calendar = number; });
+    feedEvents[index] = events;
+    console.log('Calendar ' + number + ' updated: ' + events.length + ' events');
+  });
+}
+
+function refreshFeed() {
+  ADDRESSES.forEach(function (address, index) {
+    refreshCalendar(index);
+  });
+}
+
+// All loaded calendars merged and sorted by start (all-day first on ties).
+function mergedFeedEvents() {
+  var all = [];
+  var loaded = false;
+  feedEvents.forEach(function (list) {
+    if (!list) return;
+    loaded = true;
+    all = all.concat(list);
+  });
+  if (!loaded) return null;
+  return all.sort(function (a, b) {
+    if (a.start < b.start) return -1;
+    if (a.start > b.start) return 1;
+    if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+    return a.calendar - b.calendar;
   });
 }
 
 function loadEvents(callback) {
-  if (ICAL_URL) {
-    if (!feedEvents) return callback(new Error('calendar not loaded yet'));
-    return callback(null, feedEvents);
+  if (ADDRESSES.length) {
+    var merged = mergedFeedEvents();
+    if (!merged) return callback(new Error('calendar not loaded yet'));
+    return callback(null, merged);
   }
   fs.readFile(SAMPLE_FILE, 'utf8', function (err, text) {
     if (err) return callback(err);
@@ -261,8 +293,9 @@ var server = http.createServer(function (req, res) {
 
 server.listen(PORT, function () {
   console.log('Wall calendar running at http://localhost:' + PORT);
-  if (ICAL_URL) {
-    console.log('Events: calendar feed (ICAL_URL), refreshed every 10 minutes');
+  if (ADDRESSES.length) {
+    console.log('Events: ' + ADDRESSES.length + (ADDRESSES.length === 1 ? ' calendar feed' : ' calendar feeds') +
+      ' (ICAL_URL), refreshed every 10 minutes');
     refreshFeed();
     setInterval(refreshFeed, FEED_INTERVAL_MS);
   } else {

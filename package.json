@@ -5,9 +5,13 @@
   "private": true,
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node test/check-feed.js"
   },
   "engines": {
     "node": ">=13.14"
+  },
+  "dependencies": {
+    "ical.js": "1.5.0"
   }
 }

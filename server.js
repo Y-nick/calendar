@@ -1,16 +1,19 @@
 // Wall calendar server: serves public/, GET /events.json and GET /config.json.
-// Runs on Node.js 13.14+ using built-in modules only.
+// Runs on Node.js 13.14+ using built-in modules plus ical.js 1.x.
 'use strict';
 
 var http = require('http');
 var fs = require('fs');
 var path = require('path');
+var icalFeed = require('./lib/ical-feed');
 
 var PORT = parseInt(process.env.PORT, 10) || 8080;
 var PUBLIC_DIR = path.join(__dirname, 'public');
 var SAMPLE_FILE = path.join(__dirname, 'sample-events.json');
 var CONFIG_FILE = path.join(__dirname, 'config.json');
 var CONFIG_EXAMPLE_FILE = path.join(__dirname, 'config.example.json');
+var ENV_FILE = path.join(__dirname, '.env');
+var FEED_INTERVAL_MS = 10 * 60 * 1000;
 
 // The sample file is written as if "today" were this date. When serving, every
 // event is shifted so that this date lands on the real today, then wrapped into
@@ -86,10 +89,65 @@ function shiftSampleEvents(events, now) {
   });
 }
 
+// ---- .env ----
+// Simple KEY=value lines; blank lines and # comments are ignored, optional
+// surrounding quotes are removed. A variable already set in the environment wins.
+function readEnvFile(file) {
+  var env = {};
+  var text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    return env;
+  }
+  text.split(/\r?\n/).forEach(function (line) {
+    line = line.trim();
+    if (!line || line.charAt(0) === '#') return;
+    var eq = line.indexOf('=');
+    if (eq < 1) return;
+    var key = line.slice(0, eq).trim();
+    var value = line.slice(eq + 1).trim();
+    if (value.length >= 2 && (value.charAt(0) === '"' || value.charAt(0) === "'") &&
+        value.charAt(value.length - 1) === value.charAt(0)) {
+      value = value.slice(1, -1);
+    }
+    env[key] = value;
+  });
+  return env;
+}
+
+var ICAL_URL = process.env.ICAL_URL || readEnvFile(ENV_FILE).ICAL_URL || '';
+
 // ---- events source ----
-// Single place that produces the events list. A later change can swap the
-// sample data for a real calendar feed here.
+// With ICAL_URL: the calendar feed, downloaded at startup and every 10
+// minutes and cached in memory; a failed download keeps the last good data.
+// Without it: sample-events.json, so development works offline.
+var feedEvents = null;
+
+function refreshFeed() {
+  icalFeed.fetchText(ICAL_URL, function (err, text) {
+    var events;
+    if (!err) {
+      try {
+        events = icalFeed.parseIcal(text);
+      } catch (e) {
+        err = e;
+      }
+    }
+    if (err) {
+      console.error('Calendar fetch failed: ' + err.message);
+      return;
+    }
+    feedEvents = events;
+    console.log('Calendar updated: ' + events.length + ' events');
+  });
+}
+
 function loadEvents(callback) {
+  if (ICAL_URL) {
+    if (!feedEvents) return callback(new Error('calendar not loaded yet'));
+    return callback(null, feedEvents);
+  }
   fs.readFile(SAMPLE_FILE, 'utf8', function (err, text) {
     if (err) return callback(err);
     var events;
@@ -195,4 +253,11 @@ var server = http.createServer(function (req, res) {
 
 server.listen(PORT, function () {
   console.log('Wall calendar running at http://localhost:' + PORT);
+  if (ICAL_URL) {
+    console.log('Events: calendar feed (ICAL_URL), refreshed every 10 minutes');
+    refreshFeed();
+    setInterval(refreshFeed, FEED_INTERVAL_MS);
+  } else {
+    console.log('Events: sample-events.json (set ICAL_URL in .env to use your calendar)');
+  }
 });

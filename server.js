@@ -16,9 +16,11 @@ var ENV_FILE = path.join(__dirname, '.env');
 var FEED_INTERVAL_MS = 10 * 60 * 1000;
 
 // The sample file is written as if "today" were this date. When serving, every
-// event is shifted so that this date lands on the real today, then wrapped into
-// the 4 displayed weeks (Monday of this week + 28 days). That way the sample
-// always shows an event today and events in every displayed week.
+// event is shifted so that this date lands on the real today. Events written
+// inside the 4 weeks starting Monday of that week are then wrapped into the 4
+// displayed weeks (Monday of this week + 28 days), so the sample always shows an
+// event today and events in every displayed week. Later events (for the
+// Upcoming view) keep their distance from today, so they stay far out.
 var SAMPLE_TODAY = '2026-12-13';
 var WINDOW_DAYS = 28;
 
@@ -73,13 +75,19 @@ function shiftValue(value, days) {
 function shiftSampleEvents(events, now) {
   var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   var windowStart = startOfWeek(today);
-  var shift = daysBetween(parseDate(SAMPLE_TODAY), today);
+  var sampleToday = parseDate(SAMPLE_TODAY);
+  var sampleWindowStart = startOfWeek(sampleToday);
+  var shift = daysBetween(sampleToday, today);
 
   return events.map(function (ev) {
-    var start = addDays(parseDate(ev.start), shift);
-    var offset = daysBetween(windowStart, start);
-    var wrapped = ((offset % WINDOW_DAYS) + WINDOW_DAYS) % WINDOW_DAYS;
-    var total = shift + (wrapped - offset);
+    var total = shift;
+    var sampleOffset = daysBetween(sampleWindowStart, parseDate(ev.start));
+    if (sampleOffset >= 0 && sampleOffset < WINDOW_DAYS) {
+      var start = addDays(parseDate(ev.start), shift);
+      var offset = daysBetween(windowStart, start);
+      var wrapped = ((offset % WINDOW_DAYS) + WINDOW_DAYS) % WINDOW_DAYS;
+      total = shift + (wrapped - offset);
+    }
     return {
       title: ev.title,
       start: shiftValue(ev.start, total),

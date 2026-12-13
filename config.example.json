@@ -2,6 +2,8 @@
   "weeks": 4,
   "secondsPerWeek": 20,
   "secondsToday": 15,
+  "secondsUpcoming": 15,
+  "upcomingCount": 5,
   "fontScale": 1.0,
   "theme": "dark",
   "accentColor": "#4f9cf9",

@@ -1,4 +1,4 @@
-// Wall calendar server: serves public/ and GET /events.json.
+// Wall calendar server: serves public/, GET /events.json and GET /config.json.
 // Runs on Node.js 13.14+ using built-in modules only.
 'use strict';
 
@@ -9,6 +9,8 @@ var path = require('path');
 var PORT = parseInt(process.env.PORT, 10) || 8080;
 var PUBLIC_DIR = path.join(__dirname, 'public');
 var SAMPLE_FILE = path.join(__dirname, 'sample-events.json');
+var CONFIG_FILE = path.join(__dirname, 'config.json');
+var CONFIG_EXAMPLE_FILE = path.join(__dirname, 'config.example.json');
 
 // The sample file is written as if "today" were this date. When serving, every
 // event is shifted so that this date lands on the real today, then wrapped into
@@ -100,6 +102,42 @@ function loadEvents(callback) {
   });
 }
 
+// ---- settings ----
+// config.json (git-ignored, edited by hand) if present, else config.example.json.
+// Invalid JSON is logged and the example is used instead, so a typo never
+// breaks the display. The page merges whatever it gets over its own defaults.
+function readJsonFile(file, callback) {
+  fs.readFile(file, 'utf8', function (err, text) {
+    if (err) return callback(err);
+    var data;
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      return callback(e);
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return callback(new Error('expected a JSON object'));
+    }
+    callback(null, data);
+  });
+}
+
+function loadConfig(callback) {
+  readJsonFile(CONFIG_FILE, function (err, config) {
+    if (!err) return callback(null, config);
+    if (err.code !== 'ENOENT') {
+      console.error('Ignoring config.json (' + err.message + '); using config.example.json');
+    }
+    readJsonFile(CONFIG_EXAMPLE_FILE, function (err2, example) {
+      if (err2) {
+        console.error('Could not read config.example.json (' + err2.message + '); using built-in defaults');
+        return callback(null, {});
+      }
+      callback(null, example);
+    });
+  });
+}
+
 // ---- HTTP ----
 
 function send(res, status, type, body) {
@@ -117,6 +155,12 @@ function serveEvents(res) {
       return send(res, 500, MIME_TYPES['.json'], JSON.stringify({ error: 'Failed to load events' }));
     }
     send(res, 200, MIME_TYPES['.json'], JSON.stringify(events));
+  });
+}
+
+function serveConfig(res) {
+  loadConfig(function (err, config) {
+    send(res, 200, MIME_TYPES['.json'], JSON.stringify(config));
   });
 }
 
@@ -145,6 +189,7 @@ var server = http.createServer(function (req, res) {
     return send(res, 405, 'text/plain', 'Method not allowed');
   }
   if (urlPath === '/events.json') return serveEvents(res);
+  if (urlPath === '/config.json') return serveConfig(res);
   serveStatic(urlPath, res);
 });
 

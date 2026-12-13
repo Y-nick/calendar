@@ -1,3 +1,42 @@
+/* Colours and sizes come from variables so config.json can switch theme,
+   accent colour and font scale (set on :root / body by app.js). */
+:root {
+  --font-scale: 1;
+  --accent: #4f9cf9;
+  --on-accent: #0d1117;
+  --bg: #0d1117;
+  --text: #e6edf3;
+  --muted: #9aa7b4;
+  --faint: #484f58;
+  --dot: #30363d;
+  --card: #161b22;
+  --card-weekend: #12171e;
+  --card-today: #1c2433;
+  --border: #21262d;
+  --event: #21262d;
+  --event-line: #3fb950;
+  --all-day: #8957e5;
+  --all-day-line: #d2a8ff;
+  --all-day-time: #e9dcff;
+}
+
+body.theme-light {
+  --bg: #eef1f5;
+  --text: #1f2328;
+  --muted: #57606a;
+  --faint: #8c959f;
+  --dot: #c9d1d9;
+  --card: #ffffff;
+  --card-weekend: #f6f8fa;
+  --card-today: #ffffff;
+  --border: #d0d7de;
+  --event: #eef1f5;
+  --event-line: #1a7f37;
+  --all-day: #8250df;
+  --all-day-line: #c297ff;
+  --all-day-time: #f1e7ff;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -7,8 +46,8 @@
 html, body {
   height: 100%;
   overflow: hidden;
-  background: #0d1117;
-  color: #e6edf3;
+  background: var(--bg);
+  color: var(--text);
   font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   cursor: none;
 }
@@ -34,14 +73,14 @@ html, body {
 }
 
 .view-header h1 {
-  font-size: 6.2vh;
+  font-size: calc(6.2vh * var(--font-scale));
   font-weight: 700;
   letter-spacing: 0.02em;
 }
 
 .view-subtitle {
-  font-size: 4.2vh;
-  color: #9aa7b4;
+  font-size: calc(4.2vh * var(--font-scale));
+  color: var(--muted);
   flex: 1;
 }
 
@@ -55,11 +94,11 @@ html, body {
   width: 1.6vh;
   height: 1.6vh;
   border-radius: 50%;
-  background: #30363d;
+  background: var(--dot);
 }
 
 .view-dots span.active {
-  background: #e6edf3;
+  background: var(--accent);
 }
 
 /* ---- week grid ---- */
@@ -77,8 +116,8 @@ html, body {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: #161b22;
-  border: 2px solid #21262d;
+  background: var(--card);
+  border: 2px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -88,42 +127,42 @@ html, body {
 }
 
 .day.weekend {
-  background: #12171e;
+  background: var(--card-weekend);
 }
 
 .day.today {
-  background: #1b2a41;
-  border: 4px solid #58a6ff;
-  box-shadow: 0 0 2vh rgba(88, 166, 255, 0.35);
+  background: var(--card-today);
+  border: 4px solid var(--accent);
+  box-shadow: 0 0 1.2vh var(--accent);
 }
 
 .day-head {
   padding: 1.2vh 0.8vw 1vh;
-  border-bottom: 2px solid #21262d;
+  border-bottom: 2px solid var(--border);
   text-align: center;
 }
 
 .day.today .day-head {
-  background: #58a6ff;
-  color: #0d1117;
-  border-bottom-color: #58a6ff;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-bottom-color: var(--accent);
 }
 
 .day-name {
-  font-size: 3.2vh;
+  font-size: calc(3.2vh * var(--font-scale));
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 
 .day-date {
-  font-size: 5.4vh;
+  font-size: calc(5.4vh * var(--font-scale));
   font-weight: 700;
   line-height: 1.1;
 }
 
 .day-month {
-  font-size: 2.4vh;
+  font-size: calc(2.4vh * var(--font-scale));
   opacity: 0.8;
 }
 
@@ -139,26 +178,26 @@ html, body {
 .event {
   padding: 0.8vh 0.6vw;
   border-radius: 8px;
-  background: #21262d;
-  border-left: 0.5vw solid #3fb950;
+  background: var(--event);
+  border-left: 0.5vw solid var(--event-line);
   line-height: 1.2;
 }
 
 .event-time {
-  font-size: 2.6vh;
-  color: #9aa7b4;
+  font-size: calc(2.6vh * var(--font-scale));
+  color: var(--muted);
   font-weight: 600;
 }
 
 .event-title {
-  font-size: 3.1vh;
+  font-size: calc(3.1vh * var(--font-scale));
   font-weight: 600;
   overflow-wrap: break-word;
 }
 
 .event.all-day {
-  background: #8957e5;
-  border-left-color: #d2a8ff;
+  background: var(--all-day);
+  border-left-color: var(--all-day-line);
   color: #fff;
 }
 
@@ -173,19 +212,19 @@ html, body {
 }
 
 .event.all-day .event-time {
-  color: #e9dcff;
+  color: var(--all-day-time);
 }
 
 .no-events {
-  font-size: 2.6vh;
-  color: #484f58;
+  font-size: calc(2.6vh * var(--font-scale));
+  color: var(--faint);
   text-align: center;
   margin-top: 2vh;
 }
 
 .more-events {
-  font-size: 2.4vh;
-  color: #9aa7b4;
+  font-size: calc(2.4vh * var(--font-scale));
+  color: var(--muted);
   text-align: center;
 }
 
@@ -193,6 +232,111 @@ html, body {
   position: fixed;
   right: 1.5vw;
   bottom: 1vh;
-  font-size: 2vh;
+  font-size: calc(2vh * var(--font-scale));
   color: #f85149;
+}
+
+/* ---- today view ---- */
+
+.today-view {
+  flex: 1;
+  display: flex;
+  gap: 3vw;
+  min-height: 0;
+}
+
+.today-view[hidden],
+.week[hidden] {
+  display: none;
+}
+
+.today-date {
+  flex: 0 0 30vw;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  border-radius: 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+  text-align: center;
+}
+
+.today-weekday {
+  font-size: calc(6vh * var(--font-scale));
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.today-day {
+  font-size: calc(30vh * var(--font-scale));
+  font-weight: 700;
+  line-height: 1;
+}
+
+.today-month {
+  font-size: calc(5vh * var(--font-scale));
+  font-weight: 600;
+}
+
+.today-events {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1.6vh;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.today-event {
+  background: var(--card);
+  padding: 1.6vh 1.4vw;
+  border-left-width: 0.7vw;
+}
+
+.today-event .event-time {
+  font-size: calc(4vh * var(--font-scale));
+}
+
+.today-event .event-title {
+  font-size: calc(5.6vh * var(--font-scale));
+}
+
+.today-event.over {
+  opacity: 0.5;
+}
+
+.today-empty {
+  margin: auto;
+  font-size: calc(6vh * var(--font-scale));
+  color: var(--muted);
+}
+
+.today-events .more-events {
+  font-size: calc(3.6vh * var(--font-scale));
+}
+
+/* ---- paused badge, quiet hours ---- */
+
+.paused {
+  position: fixed;
+  left: 1.5vw;
+  bottom: 1vh;
+  font-size: calc(2.4vh * var(--font-scale));
+  color: var(--muted);
+}
+
+/* Quiet hours: dim the screen (it stays on). */
+.quiet {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 2s ease;
+}
+
+.quiet.on {
+  opacity: 0.8;
 }

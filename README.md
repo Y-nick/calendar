@@ -104,3 +104,88 @@ npm test
 ```
 
 Parses `test/fixture.ics` (a Google-style feed) and checks the expected events.
+
+## Windows setup
+
+Runs unattended on a Windows laptop with the lid closed, connected to a
+monitor over HDMI.
+
+### 1. Check the Windows version
+
+Press Win+R, type `winver`, press Enter.
+
+| Windows      | Node.js                                    | Browser |
+|--------------|--------------------------------------------|---------|
+| 10 or 11     | Current LTS from https://nodejs.org        | Current Chrome or Edge |
+| 7, 8 or 8.1  | 13.14 (https://nodejs.org/dist/v13.14.0/)  | Chrome or Edge 109 |
+
+Node.js 13.14 and Chrome/Edge 109 are the last versions for Windows 7/8/8.1.
+They get no security updates any more; that is acceptable for a laptop that
+only shows this page, but installing Linux on it is an alternative.
+
+### 2. Install and configure
+
+1. Install Node.js (see the table) and git (https://git-scm.com).
+2. Open a Command Prompt and run:
+
+   ```bat
+   cd %USERPROFILE%
+   git clone https://github.com/Y-nick/calendar.git
+   cd calendar
+   npm install
+   ```
+
+3. Create `.env` with the calendar address (see [Google Calendar](#google-calendar)):
+   `copy .env.example .env`, then `notepad .env`.
+4. Test: `npm start`, open http://localhost:8080 and check that your events
+   show. Stop the server with Ctrl+C.
+
+### 3. Power and display
+
+1. Control Panel → **Power Options** → *Choose what closing the lid does*:
+   *When I close the lid* → **Do nothing** (at least for *Plugged in*).
+2. Power Options → *Change plan settings*: *Turn off the display* → **Never**,
+   *Put the computer to sleep* → **Never** (plugged in).
+3. Screensaver off: right-click the desktop → Personalize → Lock screen →
+   Screen saver settings (Windows 7: Personalize → Screen Saver) → **(None)**.
+4. Connect the monitor, press **Win+P** and choose **Second screen only**
+   (Windows 7: *Projector only*), so only the external monitor is used.
+
+### 4. Start automatically
+
+1. Auto-login: Win+R → `netplwiz` → select your user, untick *Users must enter
+   a user name and password to use this computer*, OK, and enter the password.
+   On Windows 10/11 that checkbox may be missing: first turn off *For improved
+   security, only allow Windows Hello sign-in* in Settings → Accounts →
+   Sign-in options, then reopen `netplwiz`.
+2. Win+R → `shell:startup` opens the Startup folder. Right-click
+   `scripts\start-calendar.bat` in the repo → Create shortcut, and move the
+   shortcut into the Startup folder.
+3. Reboot and close the lid. The calendar should come up full screen with no
+   keyboard or mouse input.
+
+`start-calendar.bat` starts the server in a minimised window (only if nothing
+is listening on port 8080 yet), waits for it, then opens Chrome in kiosk mode
+(Edge if Chrome is not installed, else the default browser) with its own
+profile, so it does not interfere with a normal browser window and never asks
+to restore pages.
+
+### Tips
+
+- If the laptop vendor's tool offers a battery charge limit (e.g. 60 % or
+  80 %), turn it on: the laptop is always plugged in.
+- If the BIOS has *power on when AC is connected* (or *AC power recovery*),
+  turn it on so the laptop starts again after a power cut.
+- Windows Update may restart the laptop (set *active hours* if you like);
+  that is fine, as auto-login and the Startup shortcut bring the calendar back.
+
+### Troubleshooting
+
+- **Blank page or "can't reach this page"**: the server is not running. Check
+  the minimised *Wall calendar server* window for an error, then run
+  `start-calendar.bat` again.
+- **Old or sample events**: check `.env`, and look for
+  `Calendar fetch failed` in the server window.
+- **Screen goes black**: check the power and screensaver settings above.
+- **Exit the kiosk browser**: Alt+F4. Close the server window to stop the
+  server.

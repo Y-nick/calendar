@@ -201,19 +201,28 @@ Node.js comes from the command line.
    If the download fails with an SSL/TLS error, the laptop lacks .NET 4.5 or
    later: copy the `.msi` over on a USB stick instead.
 
-3. Browser: if Chrome or Edge is already installed it stopped updating at
-   version 109, which is fine. Google and Microsoft no longer offer 109 for
-   download, so if neither is installed, installing Linux on the laptop is the
-   simpler route.
-
-4. The code: on another computer, open the repo on GitHub, choose the `main`
-   branch → *Code* → *Download ZIP*, copy it over on a USB stick and extract
-   it to `%USERPROFILE%\calendar`. Then:
+3. The code: copy the repo folder over on a USB stick (or, on another
+   computer, open the repo on GitHub, choose the `main` branch → *Code* →
+   *Download ZIP*) and put it at `%USERPROFILE%\calendar`. Then:
 
    ```bat
    cd %USERPROFILE%\calendar
    npm install
    ```
+
+4. Browser: Internet Explorer can't show the page. If Chrome or Edge is
+   already installed (they stopped updating at version 109), that's fine.
+   Otherwise install Firefox 115 ESR, which still supports Windows 7/8.
+   PowerShell can't download it (Windows' old TLS fails with "Could not
+   create SSL/TLS secure channel"), so use Node.js, which has its own:
+
+   ```bat
+   node scripts\download.js "https://download.mozilla.org/?product=firefox-esr115-latest-ssl&os=win64&lang=en-US" "%TEMP%\firefox.exe"
+   "%TEMP%\firefox.exe" -ms
+   ```
+
+   (32-bit Windows: `os=win` instead of `os=win64`.) `start-calendar.bat`
+   uses Chrome, then Edge, then Firefox, in kiosk mode.
 
 #### Then, on any version
 

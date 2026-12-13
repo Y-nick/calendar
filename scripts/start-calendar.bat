@@ -31,7 +31,7 @@ goto wait_server
 
 :server_ready
 
-rem Find Chrome, else Edge, else use the default browser.
+rem Find Chrome, else Edge, else Firefox, else use the default browser.
 set "BROWSER=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
 if exist "%BROWSER%" goto chrome
 set "BROWSER=%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
@@ -42,6 +42,10 @@ set "BROWSER=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
 if exist "%BROWSER%" goto edge
 set "BROWSER=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
 if exist "%BROWSER%" goto edge
+set "BROWSER=%ProgramFiles%\Mozilla Firefox\firefox.exe"
+if exist "%BROWSER%" goto firefox
+set "BROWSER=%ProgramFiles(x86)%\Mozilla Firefox\firefox.exe"
+if exist "%BROWSER%" goto firefox
 
 start "" "%URL%"
 goto end
@@ -54,6 +58,21 @@ goto end
 
 :edge
 start "" "%BROWSER%" --kiosk "%URL%" --edge-kiosk-type=fullscreen --noerrdialogs --disable-session-crashed-bubble --disable-infobars --no-first-run "--user-data-dir=%LocalAppData%\WallCalendarBrowser\Edge"
+goto end
+
+:firefox
+rem Own profile with first-run, welcome and restore prompts turned off.
+set "PROFILE=%LocalAppData%\WallCalendarBrowser\Firefox"
+if not exist "%PROFILE%" mkdir "%PROFILE%"
+> "%PROFILE%\user.js" echo user_pref("browser.shell.checkDefaultBrowser", false);
+>> "%PROFILE%\user.js" echo user_pref("browser.aboutwelcome.enabled", false);
+>> "%PROFILE%\user.js" echo user_pref("startup.homepage_welcome_url", "");
+>> "%PROFILE%\user.js" echo user_pref("browser.startup.homepage_override.mstone", "ignore");
+>> "%PROFILE%\user.js" echo user_pref("datareporting.policy.dataSubmissionEnabled", false);
+>> "%PROFILE%\user.js" echo user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
+>> "%PROFILE%\user.js" echo user_pref("browser.sessionstore.resume_from_crash", false);
+>> "%PROFILE%\user.js" echo user_pref("app.update.auto", false);
+start "" "%BROWSER%" -no-remote -profile "%PROFILE%" --kiosk "%URL%"
 goto end
 
 :end

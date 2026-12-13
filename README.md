@@ -116,29 +116,117 @@ Press Win+R, type `winver`, press Enter.
 
 | Windows      | Node.js                                    | Browser |
 |--------------|--------------------------------------------|---------|
-| 10 or 11     | Current LTS from https://nodejs.org        | Current Chrome or Edge |
-| 7, 8 or 8.1  | 13.14 (https://nodejs.org/dist/v13.14.0/)  | Chrome or Edge 109 |
+| 10 or 11     | Current LTS (installed with winget)        | Edge (built in) or Chrome |
+| 7, 8 or 8.1  | 13.14 (downloaded from the command line)   | Chrome or Edge 109 |
 
 Node.js 13.14 and Chrome/Edge 109 are the last versions for Windows 7/8/8.1.
 They get no security updates any more; that is acceptable for a laptop that
 only shows this page, but installing Linux on it is an alternative.
 
-### 2. Install and configure
+### 2. Install from the command line
 
-1. Install Node.js (see the table) and git (https://git-scm.com).
-2. Open a Command Prompt and run:
+None of the downloads need a web browser. Open **Command Prompt**
+(Win+R → `cmd` → Enter) and follow the part for your Windows version.
+
+#### Windows 10 or 11
+
+1. Check that winget (Windows' package manager) is there:
+
+   ```bat
+   winget --version
+   ```
+
+   If it is not found, run this once, then open a new Command Prompt:
+
+   ```bat
+   powershell -Command "Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe"
+   ```
+
+2. Install Node.js, git and the GitHub CLI:
+
+   ```bat
+   winget install --id OpenJS.NodeJS.LTS -e
+   winget install --id Git.Git -e
+   winget install --id GitHub.cli -e
+   ```
+
+   Edge is already part of Windows 10/11 and the start script uses it. To use
+   Chrome instead: `winget install --id Google.Chrome -e`.
+
+3. Close the Command Prompt and open a new one, so it finds the new commands.
+
+4. Sign in to GitHub (the repo is private):
+
+   ```bat
+   gh auth login
+   ```
+
+   Choose *GitHub.com* → *HTTPS* → *Yes* (authenticate git) → *Login with a
+   web browser*. It shows a one-time code. You can enter that code on your
+   phone at https://github.com/login/device instead of using the laptop's
+   browser.
+
+5. Download the code and its one dependency:
 
    ```bat
    cd %USERPROFILE%
-   git clone https://github.com/Y-nick/calendar.git
+   gh repo clone Y-nick/calendar -- -b main
    cd calendar
    npm install
    ```
 
-3. Create `.env` with the calendar address (see [Google Calendar](#google-calendar)):
-   `copy .env.example .env`, then `notepad .env`.
-4. Test: `npm start`, open http://localhost:8080 and check that your events
-   show. Stop the server with Ctrl+C.
+   Later updates: `cd %USERPROFILE%\calendar` then `git pull` and `npm install`.
+
+#### Windows 7, 8 or 8.1
+
+winget, current git and the GitHub CLI do not run on these versions, so only
+Node.js comes from the command line.
+
+1. Check whether Windows is 64-bit:
+
+   ```bat
+   echo %PROCESSOR_ARCHITECTURE%
+   ```
+
+   `AMD64` means 64-bit (use `x64` below); `x86` means 32-bit (use `x86`).
+
+2. Download and install Node.js 13.14 (shown for 64-bit; for 32-bit replace
+   both `x64` with `x86`):
+
+   ```bat
+   powershell -Command "[Net.ServicePointManager]::SecurityProtocol = 3072; (New-Object Net.WebClient).DownloadFile('https://nodejs.org/dist/v13.14.0/node-v13.14.0-x64.msi', $env:TEMP + '\node.msi')"
+   msiexec /i "%TEMP%\node.msi" /qb
+   ```
+
+   If the download fails with an SSL/TLS error, the laptop lacks .NET 4.5 or
+   later: copy the `.msi` over on a USB stick instead.
+
+3. Browser: if Chrome or Edge is already installed it stopped updating at
+   version 109, which is fine. Google and Microsoft no longer offer 109 for
+   download, so if neither is installed, installing Linux on the laptop is the
+   simpler route.
+
+4. The code: on another computer, open the repo on GitHub, choose the `main`
+   branch → *Code* → *Download ZIP*, copy it over on a USB stick and extract
+   it to `%USERPROFILE%\calendar`. Then:
+
+   ```bat
+   cd %USERPROFILE%\calendar
+   npm install
+   ```
+
+#### Then, on any version
+
+1. Create `.env` with the calendar address (see [Google Calendar](#google-calendar)):
+
+   ```bat
+   copy .env.example .env
+   notepad .env
+   ```
+
+2. Test: run `scripts\start-calendar.bat`. It starts the server and opens the
+   calendar full screen. Press Alt+F4 to leave full screen, and close the
+   *Wall calendar server* window to stop the server.
 
 ### 3. Power and display
 

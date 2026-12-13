@@ -1,8 +1,9 @@
 # Wall calendar
 
 An always-on wall calendar page: a full-screen week view that rotates through
-this week and the next three (20 s each), then a Today view (15 s), readable
-from across the room.
+this week and the next three (20 s each), then a Today view (15 s), then an
+Upcoming view with the next 5 events however far away they are (15 s),
+readable from across the room.
 
 Plain HTML/CSS/JS, no frameworks, no build step, no npm dependencies.
 Works in Chrome/Edge 109; the server runs on Node.js 13.14 or newer.
@@ -16,7 +17,7 @@ npm start
 Then open http://localhost:8080 (full screen with F11).
 
 - Port: set `PORT`, e.g. `PORT=3000 npm start`.
-- Testing: `http://localhost:8080/?seconds=3` shows every view (weeks and Today) for 3 seconds.
+- Testing: `http://localhost:8080/?seconds=3` shows every view (weeks, Today and Upcoming) for 3 seconds.
 
 ## Settings
 
@@ -31,6 +32,8 @@ JSON the server logs it and uses the example.
 | `weeks`          | `4`                                      | Number of weeks to rotate through, starting with this week (1–12). |
 | `secondsPerWeek` | `20`                                     | Seconds each week is shown. |
 | `secondsToday`   | `15`                                     | Seconds the Today view is shown after the last week. `0` skips it. |
+| `secondsUpcoming`| `15`                                     | Seconds the Upcoming view is shown after Today. `0` skips it. |
+| `upcomingCount`  | `5`                                      | Number of events in the Upcoming view (1–20). |
 | `fontScale`      | `1.0`                                    | Text size multiplier, e.g. `1.2` for 20 % larger. |
 | `theme`          | `"dark"`                                 | `"dark"` or `"light"`. |
 | `accentColor`    | `"#4f9cf9"`                              | Colour of the today highlight (any CSS colour). |
@@ -42,6 +45,7 @@ JSON the server logs it and uses the example.
 |-----------|--------|
 | ← / →     | Previous / next week |
 | D         | Today view |
+| U         | Upcoming view |
 | W         | Week view (this week) |
 | Space     | Pause / resume rotation |
 

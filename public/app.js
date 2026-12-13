@@ -1,4 +1,4 @@
-// Wall calendar front end: rotating week views plus a Today view.
+// Wall calendar front end: rotating week views, a Today view and an Upcoming view.
 // Plain JS for Chrome/Edge 109. No frameworks, no build step.
 (function () {
   'use strict';
@@ -16,6 +16,8 @@
     weeks: 4,
     secondsPerWeek: 20,
     secondsToday: 15,
+    secondsUpcoming: 15,
+    upcomingCount: 5,
     fontScale: 1.0,
     theme: 'dark',
     accentColor: '#4f9cf9',
@@ -45,6 +47,8 @@
       weeks: Math.round(num(raw.weeks, DEFAULTS.weeks, 1, MAX_WEEKS)),
       secondsPerWeek: num(raw.secondsPerWeek, DEFAULTS.secondsPerWeek, 1, 86400),
       secondsToday: num(raw.secondsToday, DEFAULTS.secondsToday, 0, 86400),
+      secondsUpcoming: num(raw.secondsUpcoming, DEFAULTS.secondsUpcoming, 0, 86400),
+      upcomingCount: Math.round(num(raw.upcomingCount, DEFAULTS.upcomingCount, 1, 20)),
       fontScale: num(raw.fontScale, DEFAULTS.fontScale, 0.5, 3),
       theme: raw.theme === 'light' ? 'light' : 'dark',
       accentColor: window.CSS && CSS.supports('color', accent) ? accent : DEFAULTS.accentColor,
@@ -108,7 +112,8 @@
   }
 
   // ---- views ----
-  // The rotation cycles through this list: one view per week, then Today.
+  // The rotation cycles through this list: one view per week, then Today,
+  // then Upcoming.
   // A view with seconds 0 is skipped by the rotation (but reachable by key).
   function weekTitle(i) {
     if (i === 0) return 'This week';
@@ -134,7 +139,20 @@
       seconds: config.secondsToday > 0 ? (SECONDS_OVERRIDE || config.secondsToday) : 0,
       render: renderToday
     });
+    list.push({
+      key: 'upcoming',
+      type: 'upcoming',
+      seconds: config.secondsUpcoming > 0 ? (SECONDS_OVERRIDE || config.secondsUpcoming) : 0,
+      render: renderUpcoming
+    });
     return list;
+  }
+
+  function viewIndexOf(key) {
+    for (var i = 0; i < views.length; i++) {
+      if (views[i].key === key) return i;
+    }
+    return 0;
   }
 
   // ---- date helpers (local time) ----
@@ -188,17 +206,35 @@
     });
   }
 
+  // End used for overlap tests: a missing or empty all-day end means one day.
+  function effectiveEnd(ev) {
+    return ev.end > ev.start ? ev.end : (ev.allDay ? addDays(ev.start, 1) : ev.start);
+  }
+
   // Events touching [dayStart, dayStart + 1 day). All-day end is exclusive.
   function eventsForDay(day) {
     var next = addDays(day, 1);
     return events.filter(function (ev) {
-      var end = ev.end > ev.start ? ev.end : (ev.allDay ? addDays(ev.start, 1) : ev.start);
+      var end = effectiveEnd(ev);
       if (end.getTime() === ev.start.getTime()) return ev.start >= day && ev.start < next;
       return ev.start < next && end > day;
     }).sort(function (a, b) {
       if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
       return a.start - b.start;
     });
+  }
+
+  // The next `count` events that haven't ended yet (ongoing ones included),
+  // in start order, however far away they are.
+  function upcomingEvents(now, count) {
+    return events.filter(function (ev) {
+      var end = effectiveEnd(ev);
+      return end > now || (end.getTime() === ev.start.getTime() && ev.start >= now);
+    }).sort(function (a, b) {
+      if (a.start - b.start) return a.start - b.start;
+      if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+      return 0;
+    }).slice(0, count);
   }
 
   function loadEvents() {
@@ -264,6 +300,25 @@
     return box;
   }
 
+  // Titles normally wrap only between words. If a single word is wider than
+  // its box, shrink that title a little so the word fits; only if it still
+  // doesn't fit at 75 % is it broken mid-word (overflow-wrap in style.css).
+  function fitLongWords(container) {
+    var titles = container.querySelectorAll('.event-title');
+    for (var i = 0; i < titles.length; i++) {
+      var t = titles[i];
+      t.style.fontSize = '';
+      t.style.overflowWrap = 'normal';
+      var base = parseFloat(getComputedStyle(t).fontSize);
+      var size = base;
+      while (t.scrollWidth > t.clientWidth + 1 && size > base * 0.76) {
+        size -= base * 0.05;
+        t.style.fontSize = size + 'px';
+      }
+      t.style.overflowWrap = '';
+    }
+  }
+
   // Hide events that don't fit and show "+N more" instead.
   function fitEvents(list) {
     var hidden = 0;
@@ -317,12 +372,14 @@
       lists.push(list);
     }
 
+    fitLongWords(grid);
     lists.forEach(fitEvents);
   }
 
   function showSection(id) {
     document.getElementById('week').hidden = id !== 'week';
     document.getElementById('today').hidden = id !== 'today';
+    document.getElementById('upcoming').hidden = id !== 'upcoming';
   }
 
   // Start–end text for an event on the given day ("09:30 – 10:30").
@@ -370,10 +427,82 @@
       list.appendChild(item);
     });
     box.appendChild(list);
+    fitLongWords(list);
     fitEvents(list);
   }
 
-  // One dot per view in the rotation; a skipped Today view gets no dot.
+  // "Tomorrow", "In 5 days", "In 6 weeks", "In 3 months".
+  function relativeText(day, today) {
+    var days = Math.round((Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) -
+      Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
+    if (days <= 0) return 'Today';
+    if (days === 1) return 'Tomorrow';
+    if (days < 14) return 'In ' + days + ' days';
+    if (days < 60) return 'In ' + Math.round(days / 7) + ' weeks';
+    return 'In ' + Math.round(days / 30.44) + ' months';
+  }
+
+  function upcomingTimeText(ev, ongoing) {
+    var dayFmt = { weekday: 'short', month: 'short', day: 'numeric' };
+    if (ev.allDay) {
+      if (ev.end - ev.start > 86400000 * 1.5) {
+        return 'All day · ' + (ongoing ? 'until ' : fmtDay(ev.start, dayFmt) + ' – ') +
+          fmtDay(addDays(ev.end, -1), dayFmt);
+      }
+      return 'All day';
+    }
+    var sameDayEnd = sameDay(ev.start, ev.end) || ev.end <= ev.start;
+    if (ongoing) return 'Until ' + (sameDayEnd ? fmtTime(ev.end) : fmtDay(ev.end, dayFmt) + ', ' + fmtTime(ev.end));
+    if (ev.end <= ev.start) return fmtTime(ev.start);
+    if (sameDayEnd) return fmtTime(ev.start) + ' – ' + fmtTime(ev.end);
+    return fmtTime(ev.start) + ' – ' + fmtDay(ev.end, dayFmt) + ', ' + fmtTime(ev.end);
+  }
+
+  function renderUpcoming() {
+    var now = new Date();
+    var today = startOfDay(now);
+    var list = upcomingEvents(now, config.upcomingCount);
+
+    document.getElementById('view-title').textContent = 'Coming up';
+    document.getElementById('view-subtitle').textContent = '';
+
+    showSection('upcoming');
+    var box = document.getElementById('upcoming');
+    box.innerHTML = '';
+
+    if (!list.length) {
+      box.appendChild(el('div', 'today-empty', 'Nothing coming up'));
+      return;
+    }
+
+    list.forEach(function (ev) {
+      var ongoing = ev.start <= now;
+      var multiDay = ev.allDay && ev.end - ev.start > 86400000 * 1.5;
+      var item = el('div', 'event upcoming-event' + (ev.allDay ? ' all-day' : ''));
+
+      var when = el('div', 'upcoming-when');
+      // Ongoing multi-day or timed events are "Now"; a one-day all-day event
+      // today is just "Today".
+      var rel = ongoing && (multiDay || !ev.allDay) ? 'Now' : relativeText(ev.start, today);
+      when.appendChild(el('div', 'upcoming-rel' + (rel === 'Now' ? ' now' : ''), rel));
+      when.appendChild(el('div', 'upcoming-date',
+        fmtDay(ongoing ? today : ev.start, { weekday: 'short', month: 'short', day: 'numeric' })));
+      item.appendChild(when);
+
+      var what = el('div', 'upcoming-what');
+      what.appendChild(el('div', 'event-time', upcomingTimeText(ev, ongoing)));
+      what.appendChild(el('div', 'event-title', ev.title));
+      item.appendChild(what);
+      box.appendChild(item);
+    });
+    fitLongWords(box);
+    fitEvents(box);
+    var shown = box.querySelectorAll('.event').length;
+    document.getElementById('view-subtitle').textContent =
+      shown === 1 ? 'Next event' : 'Next ' + shown + ' events';
+  }
+
+  // One dot per view in the rotation; a skipped Today/Upcoming view gets no dot.
   function renderDots() {
     var dots = document.getElementById('view-dots');
     dots.innerHTML = '';
@@ -423,7 +552,8 @@
   }
 
   // ---- keyboard ----
-  // ← / → previous/next week, D = Today, W = week view, Space = pause/resume.
+  // ← / → previous/next week, D = Today, U = Upcoming, W = week view,
+  // Space = pause/resume.
 
   function weekStep(delta) {
     var weeks = config.weeks;
@@ -436,7 +566,8 @@
     var key = e.key;
     if (key === 'ArrowRight') goTo(weekStep(1));
     else if (key === 'ArrowLeft') goTo(weekStep(-1));
-    else if (key === 'd' || key === 'D') goTo(views.length - 1);
+    else if (key === 'd' || key === 'D') goTo(viewIndexOf('today'));
+    else if (key === 'u' || key === 'U') goTo(viewIndexOf('upcoming'));
     else if (key === 'w' || key === 'W') goTo(views[viewIndex].type === 'week' ? viewIndex : 0);
     else if (key === ' ' || key === 'Spacebar') {
       paused = !paused;

@@ -189,10 +189,14 @@ html, body {
   font-weight: 600;
 }
 
+/* Wrap between words; break inside a word only if it alone is wider than the
+   box (app.js first shrinks such a title a little to try to avoid that). */
 .event-title {
   font-size: calc(3.1vh * var(--font-scale));
   font-weight: 600;
+  word-break: normal;
   overflow-wrap: break-word;
+  hyphens: manual;
 }
 
 .event.all-day {
@@ -246,6 +250,7 @@ html, body {
 }
 
 .today-view[hidden],
+.upcoming-view[hidden],
 .week[hidden] {
   display: none;
 }
@@ -314,6 +319,71 @@ html, body {
 }
 
 .today-events .more-events {
+  font-size: calc(3.6vh * var(--font-scale));
+}
+
+/* ---- upcoming view ---- */
+
+.upcoming-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1.2vh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.upcoming-event {
+  display: flex;
+  align-items: center;
+  gap: 2.5vw;
+  background: var(--card);
+  padding: 1.2vh 1.6vw;
+  border-left-width: 0.7vw;
+}
+
+.upcoming-when {
+  flex: 0 0 26vw;
+}
+
+.upcoming-rel {
+  font-size: calc(4.6vh * var(--font-scale));
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.upcoming-rel.now {
+  display: inline-block;
+  padding: 0 1vw;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.upcoming-date {
+  font-size: calc(3vh * var(--font-scale));
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.upcoming-what {
+  flex: 1;
+  min-width: 0;
+}
+
+.upcoming-event .event-time {
+  font-size: calc(3vh * var(--font-scale));
+}
+
+.upcoming-event .event-title {
+  font-size: calc(4.6vh * var(--font-scale));
+}
+
+.event.all-day .upcoming-date {
+  color: var(--all-day-time);
+}
+
+.upcoming-view .more-events {
   font-size: calc(3.6vh * var(--font-scale));
 }
 

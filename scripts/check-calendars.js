@@ -22,6 +22,7 @@ function hint(message) {
   if (/ECONNREFUSED|ECONNRESET|ETIMEDOUT|timed out/.test(m)) return 'Could not connect: check the internet connection or a firewall/antivirus blocking Node.js.';
   if (/CERT|certificate|self signed|issuer/i.test(m)) return 'Secure connection failed: check the laptop\'s date and time are correct (Control Panel > Date and Time).';
   if (/HTTP 404/.test(m)) return 'The calendar link was not found: copy the share link again (iCloud: make sure Public Calendar is still on).';
+  if (/HTTP 400/.test(m)) return 'The server rejected the address itself: usually a typo in the long code (capital I vs small l, O vs 0, a missing letter). Copy-paste the link instead of typing it.';
   if (/HTTP 40[13]/.test(m)) return 'Access refused: the link is not public/secret, or has been reset. Copy it again.';
   if (/must start with/.test(m)) return 'The address should start with https:// or webcal://. Check for stray characters or a line break inside it.';
   if (/VCALENDAR|parse|Unexpected|invalid/i.test(m)) return 'The link returned something that is not a calendar file (e.g. a web page). Copy the iCal/share link, not the calendar\'s web address.';
@@ -80,11 +81,52 @@ if (value.length >= 2 && (value.charAt(0) === '"' || value.charAt(0) === "'") &&
 var addresses = icalFeed.parseAddresses(value);
 console.log('Found ' + addresses.length + ' calendar address(es) on line ' + urlLines[urlLines.length - 1].n + '.');
 addresses.forEach(function (a, i) {
+  var n = 'calendar ' + (i + 1);
   if (/\s/.test(a)) {
     problems++;
-    console.log('PROBLEM: calendar ' + (i + 1) + ' contains a space. Remove spaces inside the address.');
+    console.log('PROBLEM: ' + n + ' contains a space. Remove spaces inside the address.');
+  }
+  if (/[^\x21-\x7e]/.test(a)) {
+    problems++;
+    console.log('PROBLEM: ' + n + ' contains a non-keyboard character (e.g. a curly quote or "..."). Copy-paste it again.');
+  }
+  // Describe the shape of the address without showing the secret code.
+  var u = url.parse(a);
+  var parts = String(u.pathname || '').split('/');
+  var code = parts[parts.length - 1] || '';
+  var shape = parts.slice(0, -1).join('/') + '/<code: ' + code.length + ' characters>';
+  if (u.search) shape += ' plus "' + u.search.charAt(0) + '..." (' + u.search.length + ' characters)';
+  console.log('  ' + n + ' path: ' + shape);
+  if (/icloud\.com$/i.test(u.hostname || '')) {
+    if (!/^\/published\/2\//.test(u.pathname || '')) {
+      problems++;
+      console.log('PROBLEM: ' + n + ' is iCloud but its path does not start with /published/2/. Copy the Public Calendar link again.');
+    }
+    if (/[^A-Za-z0-9_-]/.test(code)) {
+      problems++;
+      console.log('PROBLEM: ' + n + ' code contains characters iCloud codes never have (only letters, digits, - and _).');
+    }
+    if (u.search || u.hash) {
+      problems++;
+      console.log('PROBLEM: ' + n + ' has extra text after the code (? or #). Remove it.');
+    }
   }
 });
+
+// Never print the secret code, even if the server echoes it back.
+function redact(text, address) {
+  var u = url.parse(address);
+  var out = String(text || '');
+  String(u.path || '').split(/[\/?&=]/).forEach(function (piece) {
+    if (piece.length >= 12) out = out.split(piece).join('<code>');
+  });
+  return out;
+}
+
+var BROWSER_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 6.2; Win64; x64; rv:115.0) Gecko/20100101 Firefox/115.0',
+  'Accept': 'text/calendar,text/html,application/xhtml+xml,*/*;q=0.8'
+};
 
 var failed = 0;
 function check(i) {
@@ -105,11 +147,30 @@ function check(i) {
   icalFeed.fetchText(address, function (err, body) {
     var secs = ((Date.now() - started) / 1000).toFixed(1) + ' s';
     if (err) {
-      failed++;
       console.log('  FAILED after ' + secs + ': ' + err.message);
-      var h = hint(err.message);
-      if (h) console.log('  -> ' + h);
-      return check(i + 1);
+      if (err.detail) console.log('  server said: ' + redact(err.detail, address));
+      if (!/^HTTP /.test(err.message)) {
+        failed++;
+        var h0 = hint(err.message);
+        if (h0) console.log('  -> ' + h0);
+        return check(i + 1);
+      }
+      // Try once more the way a browser asks, in case the server dislikes our request.
+      console.log('  trying again as a browser would...');
+      return icalFeed.fetchText(address, function (err2, body2) {
+        if (err2) {
+          failed++;
+          console.log('  FAILED again: ' + err2.message);
+          if (err2.detail && err2.detail !== err.detail) console.log('  server said: ' + redact(err2.detail, address));
+          var h = hint(err2.message);
+          if (h) console.log('  -> ' + h);
+          return check(i + 1);
+        }
+        console.log('  that worked (' + body2.length + ' characters): the app needs its request changed.' +
+          ' Tell Claude "browser retry worked".');
+        failed++;
+        check(i + 1);
+      }, undefined, { headers: BROWSER_HEADERS });
     }
     console.log('  downloaded ' + body.length + ' characters in ' + secs);
     if (body.indexOf('BEGIN:VCALENDAR') === -1) {

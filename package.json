@@ -6,7 +6,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/check-feed.js"
+    "test": "node test/check-feed.js",
+    "check": "node scripts/check-calendars.js"
   },
   "engines": {
     "node": ">=13.14"

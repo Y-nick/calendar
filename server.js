@@ -109,6 +109,7 @@ function readEnvFile(file) {
   } catch (e) {
     return env;
   }
+  text = text.replace(/^\uFEFF/, ''); // Notepad may save a byte-order mark
   text.split(/\r?\n/).forEach(function (line) {
     line = line.trim();
     if (!line || line.charAt(0) === '#') return;
@@ -136,6 +137,9 @@ var ADDRESSES = icalFeed.parseAddresses(ICAL_URL);
 // Calendar N (1 = first address) has its events in feedEvents[N - 1], or null
 // until its first successful download.
 var feedEvents = ADDRESSES.map(function () { return null; });
+// Last error per calendar (null when its last download worked), shown on
+// screen until the first calendar has loaded.
+var feedErrors = ADDRESSES.map(function () { return null; });
 
 function refreshCalendar(index) {
   var number = index + 1;
@@ -149,9 +153,11 @@ function refreshCalendar(index) {
       }
     }
     if (err) {
+      feedErrors[index] = err.message;
       console.error('Calendar ' + number + ' fetch failed: ' + err.message);
       return;
     }
+    feedErrors[index] = null;
     events.forEach(function (ev) { ev.calendar = number; });
     feedEvents[index] = events;
     console.log('Calendar ' + number + ' updated: ' + events.length + ' events');
@@ -185,7 +191,17 @@ function mergedFeedEvents() {
 function loadEvents(callback) {
   if (ADDRESSES.length) {
     var merged = mergedFeedEvents();
-    if (!merged) return callback(new Error('calendar not loaded yet'));
+    if (!merged) {
+      var reasons = [];
+      feedErrors.forEach(function (msg, i) {
+        if (msg) reasons.push('Calendar ' + (i + 1) + ': ' + msg);
+      });
+      var notLoaded = new Error(reasons.length
+        ? 'Calendar download failed. ' + reasons.join('; ')
+        : 'Loading calendar...');
+      notLoaded.status = 503;
+      return callback(notLoaded);
+    }
     return callback(null, merged);
   }
   fs.readFile(SAMPLE_FILE, 'utf8', function (err, text) {
@@ -249,6 +265,11 @@ function send(res, status, type, body) {
 function serveEvents(res) {
   loadEvents(function (err, events) {
     if (err) {
+      if (err.status === 503) {
+        // Calendar not loaded yet (or every download failed): the page shows
+        // this message and retries soon.
+        return send(res, 503, MIME_TYPES['.json'], JSON.stringify({ error: err.message }));
+      }
       console.error('Failed to load events:', err.message);
       return send(res, 500, MIME_TYPES['.json'], JSON.stringify({ error: 'Failed to load events' }));
     }

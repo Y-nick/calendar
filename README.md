@@ -307,6 +307,18 @@ to restore pages.
 
 ### Troubleshooting
 
+- **"Calendar download failed" or 500/503 on screen**: run the checker from
+  the repo folder. It reads `.env`, downloads each calendar and says what is
+  wrong (typo, line break in the address, link not public, certificate/clock,
+  no internet), without printing the secret part of the addresses:
+
+  ```bat
+  node scripts\check-calendars.js
+  ```
+
+  "Loading calendar..." right after start-up is normal; the page retries every
+  10 seconds until the first download finishes.
+
 - **Blank page or "can't reach this page"**: the server is not running. Check
   the minimised *Wall calendar server* window for an error, then run
   `start-calendar.bat` again.

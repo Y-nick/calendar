@@ -257,20 +257,42 @@
     }).slice(0, count);
   }
 
+  // Until events have loaded once (e.g. the calendar is still downloading
+  // right after start-up), retry every few seconds instead of waiting for the
+  // regular refresh.
+  var RETRY_MS = 10 * 1000;
+  var eventsLoaded = false;
+  var retryTimer = null;
+
   function loadEvents() {
     return fetch('/events.json', { cache: 'no-store' })
       .then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
+        return res.json().catch(function () { return null; }).then(function (body) {
+          if (!res.ok) {
+            throw new Error(body && body.error ? body.error : 'HTTP ' + res.status);
+          }
+          return body;
+        });
       })
       .then(function (list) {
-        events = normalize(list);
+        events = normalize(list || []);
         multiCalendar = events.some(function (ev) { return ev.calendar !== events[0].calendar; });
+        var first = !eventsLoaded;
+        eventsLoaded = true;
         setStatus('');
+        if (first) showCurrentView();
       })
       .catch(function (err) {
         // Keep showing the last good data.
-        setStatus('Could not load events (' + err.message + ')');
+        setStatus(eventsLoaded
+          ? 'Could not update events (' + err.message + ')'
+          : err.message);
+        if (!eventsLoaded && !retryTimer) {
+          retryTimer = setTimeout(function () {
+            retryTimer = null;
+            loadEvents();
+          }, RETRY_MS);
+        }
       });
   }
 
